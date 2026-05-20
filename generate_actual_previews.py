@@ -27,7 +27,13 @@ def generate_actual_previews():
         "story": StyleStorySilhouette(), "manga": StyleMangaLayout(), "action": StyleActionSilhouette(),
         "classic": StyleClassic(), "darkfantasy": StyleDarkFantasy(),
         "cyberpunk": StyleCyberPunk(), "lofi": StyleLofiChill(),
-        "heavy": StyleHeavyMetal(), "synthwave": StyleSynthWave()
+        "heavy": StyleHeavyMetal(), "synthwave": StyleSynthWave(),
+        "physics": StylePachinko(), "slope": StyleSlopeRunner(),
+        "geo_vectorgrid": StyleGeoVectorGrid(),
+        "geo_neontunnel": StyleGeoNeonTunnel(),
+        "geo_sacred": StyleGeoMathematicalSacred(),
+        "geo_kaleido": StyleGeoKaleidoscope(),
+        "geo_tunnel3d": StyleGeoPerspectiveTunnel()
     }
 
     print("Generating actual style previews...")

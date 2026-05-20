@@ -7,20 +7,35 @@ class LyricsEngine:
         # Note: This requires ffmpeg to be installed on the system
         self.model = whisper.load_model(model_size)
 
-    def extract_lyrics(self, audio_path):
+    def extract_lyrics(self, audio_path, text_file=None):
         print(f"Transcribing audio: {audio_path}")
-        # fp16=False ensures it runs on CPU if no GPU is available
         result = self.model.transcribe(audio_path, verbose=False, fp16=False)
         
+        raw_segments = result['segments']
+        
+        if text_file and os.path.exists(text_file):
+            print(f"Aligning with external lyrics file: {text_file}")
+            with open(text_file, 'r', encoding='utf-8') as f:
+                external_lines = [line.strip() for line in f.readlines() if line.strip()]
+            
+            # Map external lines to Whisper timestamps
+            aligned_segments = []
+            for i, line in enumerate(external_lines):
+                if i < len(raw_segments):
+                    aligned_segments.append({
+                        "start": raw_segments[i]['start'],
+                        "end": raw_segments[i]['end'],
+                        "text": line
+                    })
+            return aligned_segments
+        
         segments = []
-        for segment in result['segments']:
+        for segment in raw_segments:
             segments.append({
                 "start": segment['start'],
                 "end": segment['end'],
                 "text": segment['text'].strip()
             })
-        
-        print(f"Detected {len(segments)} lyric segments.")
         return segments
 
     @staticmethod

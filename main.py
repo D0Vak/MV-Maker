@@ -15,9 +15,9 @@ from video_compositor import VideoCompositor
 from lyrics_engine import LyricsEngine
 
 class MVMakerEvolution:
-    def __init__(self, audio_path, out_path, style_name="hybrid", theme_name="auto", ratio="16:9", timeline_script="", category="all", use_lyrics=False, base_visual_path=""):
-        self.audio_path, self.out_path, self.style_name, self.theme_name, self.emotion_name, self.ratio, self.timeline_script, self.category_name, self.use_lyrics = \
-            audio_path, out_path, style_name, theme_name, "auto", ratio, timeline_script, category, use_lyrics
+    def __init__(self, audio_path, out_path, style_name="hybrid", theme_name="auto", ratio="16:9", timeline_script="", category="all", use_lyrics=False, lyrics_file=None, base_visual_path=""):
+        self.audio_path, self.out_path, self.style_name, self.theme_name, self.emotion_name, self.ratio, self.timeline_script, self.category_name, self.use_lyrics, self.lyrics_file = \
+            audio_path, out_path, style_name, theme_name, "auto", ratio, timeline_script, category, use_lyrics, lyrics_file
         self.base_visual_path = base_visual_path
         self.pals = {
             "bright": [[(30, 20, 70), (130, 90, 240), (255, 190, 255)], [(15, 45, 55), (40, 200, 140), (160, 255, 240)]],
@@ -42,21 +42,29 @@ class MVMakerEvolution:
             "manga": StyleMangaLayout(), "action": StyleActionSilhouette(),
             "classic": StyleClassic(), "darkfantasy": StyleDarkFantasy(),
             "cyberpunk": StyleCyberPunk(), "lofi": StyleLofiChill(),
-            "heavy": StyleHeavyMetal(), "synthwave": StyleSynthWave()
+            "heavy": StyleHeavyMetal(), "synthwave": StyleSynthWave(),
+            "physics": StylePachinko(), "slope": StyleSlopeRunner(),
+            "typography": StyleTypography(),
+            "geo_vectorgrid": StyleGeoVectorGrid(),
+            "geo_neontunnel": StyleGeoNeonTunnel(),
+            "geo_sacred": StyleGeoMathematicalSacred(),
+            "geo_kaleido": StyleGeoKaleidoscope(),
+            "geo_tunnel3d": StyleGeoPerspectiveTunnel()
         }
         self.categories = {
             "all": list(self.engines.keys()),
-            "geometric": ["fusion", "geo", "glitch", "graphic", "pop", "liquid", "cyberpunk", "synthwave"],
-            "anime": ["anime", "story", "city", "stormy", "slowmo", "celestial", "manga", "action", "darkfantasy", "lofi"],
-            "artistic": ["ink", "grunge", "liquid", "classic", "heavy"]
+            "geometric": ["fusion", "geo", "glitch", "graphic", "pop", "liquid", "cyberpunk", "synthwave", "geo_vectorgrid", "geo_neontunnel", "geo_sacred", "geo_kaleido", "geo_tunnel3d"],
+            "anime": ["anime", "story", "city", "stormy", "slowmo", "celestial", "manga", "action", "darkfantasy", "lofi", "slope"],
+            "artistic": ["ink", "grunge", "liquid", "classic", "heavy", "typography"],
+            "story_mode": ["physics", "slope", "story", "action", "manga", "typography"]
         }
         # Style Pools for Intelligent Selection
         self.style_pools = {
-            "rough_high": ["heavy", "glitch", "cyberpunk", "grunge"],
-            "smooth_high": ["pop", "synthwave", "action", "geo"],
+            "rough_high": ["heavy", "glitch", "cyberpunk", "grunge", "slope"],
+            "smooth_high": ["pop", "synthwave", "action", "geo", "physics", "geo_neontunnel", "geo_kaleido"],
             "smooth_low": ["lofi", "slowmo", "ink", "celestial", "liquid"],
-            "detailed_low": ["story", "classic", "anime"],
-            "mid": ["fusion", "city", "graphic", "manga", "stormy", "darkfantasy"]
+            "detailed_low": ["story", "classic", "anime", "physics", "geo_vectorgrid"],
+            "mid": ["fusion", "city", "graphic", "manga", "stormy", "darkfantasy", "physics", "geo_sacred", "geo_tunnel3d"]
         }
         self.phase_styles = {
             "geometric": { 1: ["liquid", "fusion"], 2: ["fusion", "geo", "graphic"], 3: ["glitch", "pop", "geo"] },
@@ -79,7 +87,7 @@ class MVMakerEvolution:
         if self.use_lyrics:
             try:
                 engine = LyricsEngine(model_size="base")
-                lyrics_segments = engine.extract_lyrics(self.audio_path)
+                lyrics_segments = engine.extract_lyrics(self.audio_path, text_file=self.lyrics_file)
             except Exception as e:
                 print(f"Lyrics Error: {e}")
                 messagebox.showwarning("Lyrics Error", f"Could not generate lyrics: {e}")
@@ -160,6 +168,7 @@ class EvolutionApp:
         self.root.title("MV-Maker Evolution V2 (Modular)")
         self.root.geometry("500x800")
         self.file_path = tk.StringVar()
+        self.lyrics_file = tk.StringVar()
         self.visual_path = tk.StringVar()
         self.category = tk.StringVar(value="all")
         self.style = tk.StringVar(value="hybrid")
@@ -172,12 +181,14 @@ class EvolutionApp:
         ttk.Button(root, text="Select Audio", command=lambda: self.file_path.set(filedialog.askopenfilename())).pack(pady=5)
         ttk.Label(root, textvariable=self.file_path).pack()
         
-        ttk.Button(root, text="Select Base Visual (Opt)", command=lambda: self.visual_path.set(filedialog.askopenfilename())).pack(pady=5)
+        f_vis = ttk.Frame(root); f_vis.pack(pady=5, fill="x", padx=20)
+        ttk.Button(f_vis, text="Select Visual (File)", command=lambda: self.visual_path.set(filedialog.askopenfilename())).pack(side="left", expand=True)
+        ttk.Button(f_vis, text="Select Visual (Folder)", command=lambda: self.visual_path.set(filedialog.askdirectory())).pack(side="left", expand=True)
         ttk.Label(root, textvariable=self.visual_path).pack()
         
         f0 = ttk.Frame(root); f0.pack(pady=5, fill="x", padx=20)
         ttk.Label(f0, text="Category:").pack(side="left")
-        cat_combo = ttk.Combobox(f0, textvariable=self.category, values=["all", "geometric", "anime", "artistic"])
+        cat_combo = ttk.Combobox(f0, textvariable=self.category, values=["all", "geometric", "anime", "artistic", "story_mode"])
         cat_combo.pack(side="left", padx=5); cat_combo.bind("<<ComboboxSelected>>", self.update_styles)
 
         f1 = ttk.Frame(root); f1.pack(pady=5, fill="x", padx=20)
@@ -204,7 +215,11 @@ class EvolutionApp:
         ttk.Label(f3, text="Ratio:").pack(side="left")
         ttk.Combobox(f3, textvariable=self.ratio, values=["16:9", "9:16"]).pack(side="left", padx=5)
 
-        ttk.Checkbutton(root, text="Auto Lyrics (OpenAI Whisper)", variable=self.use_lyrics).pack(pady=5)
+        f_ly = ttk.Frame(root); f_ly.pack(pady=5, fill="x", padx=20)
+        ttk.Checkbutton(f_ly, text="Auto Lyrics", variable=self.use_lyrics).pack(side="left")
+        ttk.Label(f_ly, text="  Txt:").pack(side="left")
+        ttk.Entry(f_ly, textvariable=self.lyrics_file, width=20).pack(side="left", padx=5)
+        ttk.Button(f_ly, text="..", width=3, command=lambda: self.lyrics_file.set(filedialog.askopenfilename(filetypes=[("Text files", "*.txt")]))).pack(side="left")
 
         ttk.Label(root, text="Timeline Script:").pack()
         self.script_text = tk.Text(root, height=10, width=50)
@@ -238,7 +253,7 @@ class EvolutionApp:
         p = self.file_path.get()
         if p:
             out = os.path.join("output", f"{os.path.basename(p).split('.')[0]}_evolution.mp4")
-            mv = MVMakerEvolution(p, out, self.style.get(), self.theme.get(), self.ratio.get(), self.script_text.get("1.0", "end"), self.category.get(), self.use_lyrics.get(), self.visual_path.get())
+            mv = MVMakerEvolution(p, out, self.style.get(), self.theme.get(), self.ratio.get(), self.script_text.get("1.0", "end"), self.category.get(), self.use_lyrics.get(), self.lyrics_file.get(), self.visual_path.get())
             mv.emotion_name = self.emotion.get()
             mv.create()
             messagebox.showinfo("Done", f"Evolution complete: {out}")
