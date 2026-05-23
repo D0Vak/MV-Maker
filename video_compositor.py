@@ -67,7 +67,12 @@ class VideoCompositor:
 
         def get_image_frame(path):
             if path not in img_cache:
-                img = cv2.imread(path)
+                try:
+                    # np.fromfile + imdecode handles Unicode/Japanese paths on Windows
+                    buf = np.fromfile(path, dtype=np.uint8)
+                    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+                except Exception:
+                    img = cv2.imread(path)
                 if img is not None:
                     img_cache[path] = img
             return img_cache.get(path)
@@ -95,42 +100,47 @@ class VideoCompositor:
                 except: pass
             elif images:
                 img_path = images[s_idx % len(images)]
-                b_frame = get_image_frame(img_path)
-                if b_frame is not None:
-                    # Apply Ken Burns
-                    kb = kb_paths[s_idx]
-                    sec_start = markers[s_idx] * hop / sr
-                    sec_end = markers[s_idx+1] * hop / sr if s_idx+1 < len(markers) else duration
-                    progress = (t - sec_start) / max(0.1, sec_end - sec_start)
-                    progress = min(1.0, max(0.0, progress))
-                    
-                    cx = kb['start'][0] + (kb['end'][0] - kb['start'][0]) * progress
-                    cy = kb['start'][1] + (kb['end'][1] - kb['start'][1]) * progress
-                    zm = kb['start'][2] + (kb['end'][2] - kb['start'][2]) * progress
-                    
-                    # Beat-reactive zoom addition
-                    zm += 0.2 * pb[idx]
-                    
-                    bh, bw = b_frame.shape[:2]
-                    # Crop and resize to fit self.vw, self.vh
-                    target_ratio = self.vw / self.vh
-                    
-                    # Calculate crop size based on zoom
-                    crop_w = int(bw / zm)
-                    crop_h = int(crop_w / target_ratio)
-                    if crop_h > bh:
-                        crop_h = bh
-                        crop_w = int(crop_h * target_ratio)
-                        
-                    x1 = int(bw * cx - crop_w / 2)
-                    y1 = int(bh * cy - crop_h / 2)
-                    
-                    # Keep within bounds
-                    x1 = max(0, min(bw - crop_w, x1))
-                    y1 = max(0, min(bh - crop_h, y1))
-                    
-                    cropped = b_frame[y1:y1+crop_h, x1:x1+crop_w]
-                    current_visual_frame = cv2.resize(cropped, (self.vw, self.vh))
+                try:
+                    b_frame = get_image_frame(img_path)
+                    if b_frame is not None:
+                        # Apply Ken Burns
+                        kb = kb_paths[s_idx]
+                        sec_start = markers[s_idx] * hop / sr
+                        sec_end = markers[s_idx+1] * hop / sr if s_idx+1 < len(markers) else duration
+                        progress = (t - sec_start) / max(0.1, sec_end - sec_start)
+                        progress = min(1.0, max(0.0, progress))
+
+                        cx = kb['start'][0] + (kb['end'][0] - kb['start'][0]) * progress
+                        cy = kb['start'][1] + (kb['end'][1] - kb['start'][1]) * progress
+                        zm = kb['start'][2] + (kb['end'][2] - kb['start'][2]) * progress
+
+                        # Beat-reactive zoom addition
+                        zm += 0.2 * pb[idx]
+
+                        bh, bw = b_frame.shape[:2]
+                        target_ratio = self.vw / self.vh
+
+                        # Calculate crop size (ensure at least 1px to avoid cv2.resize crash)
+                        crop_w = max(1, int(bw / zm))
+                        crop_h = max(1, int(crop_w / target_ratio))
+                        if crop_h > bh:
+                            crop_h = max(1, bh)
+                            crop_w = max(1, int(crop_h * target_ratio))
+                        # Clamp so crop never exceeds image bounds
+                        crop_w = min(crop_w, bw)
+                        crop_h = min(crop_h, bh)
+
+                        x1 = int(bw * cx - crop_w / 2)
+                        y1 = int(bh * cy - crop_h / 2)
+
+                        x1 = max(0, min(bw - crop_w, x1))
+                        y1 = max(0, min(bh - crop_h, y1))
+
+                        cropped = b_frame[y1:y1+crop_h, x1:x1+crop_w]
+                        if cropped.size > 0:
+                            current_visual_frame = cv2.resize(cropped, (self.vw, self.vh))
+                except Exception as e:
+                    print(f"Image processing error: {e}")
 
             if current_visual_frame is not None:
                 b_frame = current_visual_frame
@@ -148,7 +158,7 @@ class VideoCompositor:
                 # 2. RGB Glitch / Channel Shift
                 if pb[idx] > 0.8 and random.random() > 0.8:
                     shift = int(20 * pb[idx])
-                    channels = cv2.split(b_frame)
+                    channels = list(cv2.split(b_frame))
                     channels[0] = np.roll(channels[0], shift, axis=1) # Blue
                     channels[2] = np.roll(channels[2], -shift, axis=1) # Red
                     b_frame = cv2.merge(channels)

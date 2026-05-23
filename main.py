@@ -1,8 +1,10 @@
 import librosa
 import numpy as np
 import cv2
-from moviepy import VideoClip, AudioFileClip
+from moviepy import VideoClip
 import os
+import subprocess
+import tempfile
 import tkinter as tk
 from tkinter import filedialog, ttk, messagebox
 from PIL import Image, ImageTk
@@ -158,8 +160,30 @@ class MVMakerEvolution:
         compositor = VideoCompositor(vw, vh)
         make_frame, duration = compositor.render(data, engine_selector, self.camera, theme, self.audio_path, self.ratio, lyrics_segments=lyrics_segments, base_visual_path=self.base_visual_path)
         
-        v = VideoClip(make_frame, duration=duration).with_audio(AudioFileClip(self.audio_path))
-        v.write_videofile(self.out_path, fps=30, codec="libx264", audio_codec="aac")
+        ffmpeg_exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ffmpeg.exe")
+        ffmpeg_bin = ffmpeg_exe if os.path.exists(ffmpeg_exe) else "ffmpeg"
+
+        out_dir = os.path.dirname(os.path.abspath(self.out_path))
+        tmp_fd, tmp_video = tempfile.mkstemp(suffix=".mp4", dir=out_dir)
+        os.close(tmp_fd)
+        try:
+            v = VideoClip(make_frame, duration=duration)
+            v.write_videofile(tmp_video, fps=30, codec="libx264", audio=False)
+
+            subprocess.run([
+                ffmpeg_bin, "-y",
+                "-i", tmp_video,
+                "-i", self.audio_path,
+                "-map", "0:v:0",
+                "-map", "1:a:0",
+                "-c:v", "copy",
+                "-c:a", "aac",
+                "-shortest",
+                self.out_path
+            ], check=True)
+        finally:
+            if os.path.exists(tmp_video):
+                os.remove(tmp_video)
 
 # --- UI (Remains mostly same but cleaned up) ---
 class EvolutionApp:
