@@ -38,6 +38,32 @@ button:disabled{opacity:.5}
 input[type=file]{display:block;margin:14px auto;color:#f5f1e8}
 .degbtn{font-size:15px;font-weight:700;padding:10px 16px}
 .hidden{display:none}
+audio{width:100%;margin-top:4px}
+.now{display:flex;gap:16px;align-items:center;margin:12px 0 4px;min-height:96px}
+.nowL{min-width:110px;text-align:center}
+.nowName{font-size:46px;font-weight:900;line-height:1}
+.nowDeg{font-size:17px;font-weight:800;color:#ffd166;margin-top:6px}
+.nowR{flex:1;font-size:13px;line-height:1.6}
+.nowRole{font-weight:800;font-size:15px}
+.nowChange{color:#ddd6ea}
+.nowNext{color:#b9b2c9}
+.tl{position:relative;overflow-x:auto;height:92px;margin:4px 0 6px;border-radius:10px;background:rgba(0,0,0,.28);-webkit-overflow-scrolling:touch}
+.tlIn{position:relative;height:100%}
+.blk{position:absolute;top:18px;height:48px;border-radius:6px;padding:4px 5px;font-size:13px;font-weight:800;color:#17141f;overflow:hidden;white-space:nowrap;cursor:pointer;box-shadow:inset -1px 0 0 rgba(0,0,0,.4)}
+.blk small{display:block;font-size:10.5px;font-weight:800;opacity:.7}
+.blk.cur{outline:3px solid #fff;outline-offset:-3px}
+.tick{position:absolute;top:2px;font-size:10px;color:#8f88a3;border-left:1px solid rgba(255,255,255,.15);padding-left:3px;height:88px}
+.lp{position:absolute;top:71px;height:6px;background:#ffd166;border-radius:3px;opacity:.85}
+.head{position:absolute;top:0;bottom:0;width:2px;background:#ff4d6d;z-index:3;pointer-events:none}
+.chroma{display:flex;gap:4px;height:92px;margin:4px 0 8px}
+.chroma .cb{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+.chroma .bar{background:#4a4458;border-radius:3px 3px 0 0;min-height:2px;transition:height .1s}
+.chroma .nm{text-align:center;font-size:10px;color:#b9b2c9;margin-top:3px;font-weight:700}
+.tog{display:block;text-align:center;font-size:13px;margin:10px 0;color:#ddd6ea}
+.loop{background:rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:13px;line-height:1.6}
+.loop b{font-size:16px}
+.loop .deg{color:#ffd166;font-weight:800}
+.loop button{padding:5px 12px;font-size:12px;margin:4px 6px 0 0}
 </style></head><body><div class="wrap">
 <h1>音楽アプリ</h1><div class="sub">自分の曲を解析して、ピアノの上でコードを学ぶ</div>
 <div class="tabs">
@@ -51,14 +77,24 @@ input[type=file]{display:block;margin:14px auto;color:#f5f1e8}
 <div class="note">音源ファイル（m4a / mp3 / wav）を選ぶと、キーとコード進行を解析します。<br>計算はこの端末の中で行われ、音源は送信されません。</div>
 <input type="file" id="file" accept="audio/*">
 <div class="note" id="result">まだ解析していません</div>
-<div class="cap" id="flowCap" style="display:none">流れ（時間の順。コード名の下が度数）</div>
-<div class="seq" id="mineSeq"></div>
-<div class="cap" id="topCap" style="display:none">よく出るコード（長く鳴っている順）</div>
-<div class="seq" id="mineTop"></div>
+<div id="mineMain" class="hidden">
+<audio id="player" controls preload="auto"></audio>
+<div class="now">
+ <div class="nowL"><div class="nowName" id="nowName">—</div><div class="nowDeg" id="nowDeg"></div></div>
+ <div class="nowR"><div class="nowRole" id="nowRole">再生すると、いま鳴っているコードをここで説明します</div><div class="nowChange" id="nowChange"></div><div class="nowNext" id="nowNext"></div></div>
+</div>
+<div class="cap">コードの帯（幅＝長さ。色＝役割。タップでそこから再生）</div>
+<div class="tl" id="tl"><div class="tlIn" id="tlIn"></div></div>
+<div class="legend" id="fnLegend"></div>
 <div class="piano" id="minePiano"></div>
-<div class="legend"><span><i style="background:#8b6fd8"></i>ベース</span><span><i style="background:#2ec4a6"></i>コード</span></div>
-<div class="row"><button class="play" id="minePlay">▶ 解析した流れを鳴らす</button></div>
-<div class="note">ミックス済みの音から推定した「骨格の近似」です。3音のうち2音が同じコード（例：C と Am）は混ざりやすいので、耳で確かめてください。</div>
+<div class="legend"><span><i style="background:#8b6fd8"></i>ベース</span><span><i style="background:#2ec4a6"></i>コードの音</span><span><i style="background:#ff7a59"></i>コードの外で強い音（メロディ・飾り）</span></div>
+<div class="cap">いま実際に鳴っている12の音名の強さ（緑＝コードの音、紫＝ベース）</div>
+<div class="chroma" id="chroma"></div>
+<label class="tog"><input type="checkbox" id="overlay"> 解析したコードを曲に重ねて鳴らす（合っているか耳で確かめる）</label>
+<div class="cap">曲の骨格（いちばん繰り返している並び）</div>
+<div id="loops"></div>
+<div class="note">ミックス済みの音から推定した「骨格の近似」です。3音のうち2音が同じコード（例：C と Am）は混ざりやすいので、重ねて鳴らして耳で確かめてください。</div>
+</div>
 </div>
 </section>
 
@@ -232,10 +268,63 @@ function degreeName(t,k){ // キーCで Am7 → vi7、キーAm で G → VII
 function corr(a,b){const ma=a.reduce((s,x)=>s+x,0)/12,mb=b.reduce((s,x)=>s+x,0)/12;
  let num=0,da=0,db=0;for(let i=0;i<12;i++){num+=(a[i]-ma)*(b[i]-mb);da+=(a[i]-ma)**2;db+=(b[i]-mb)**2;}
  return num/Math.sqrt(da*db);}
-let analyzed=[],flow=[];
+/* 役割: キーの主音から何半音上にルートがあるかで「家・出かける・緊張・外」に分ける */
+const FN={
+ ton:{c:'#6ec6ff',short:'家',label:'家（落ち着く）'},
+ sub:{c:'#7bd88f',short:'出かける',label:'出かける（広がる）'},
+ dom:{c:'#ffad5a',short:'緊張',label:'緊張（家に帰りたい）'},
+ out:{c:'#f78fb3',short:'外',label:'キーの外から借りた色'}};
+const FN_MAJ={0:'ton',4:'ton',9:'ton',2:'sub',5:'sub',7:'dom',11:'dom'};
+const FN_MIN={0:'ton',3:'ton',2:'sub',5:'sub',8:'sub',7:'dom',10:'dom'};
+const ROLE_MAJ={0:'家。いちばん落ち着く場所',2:'出かける準備。少し暗く、V へ進みたがる',4:'家に近いけれど切ない',
+ 5:'家から出かける。景色が広がる',7:'緊張。I に帰りたくなる',9:'家に近いが少し暗い（I の影）',11:'不安定。I にすぐ戻りたい',
+ 10:'キーの外（♭VII）。ロックっぽい力強さ',8:'キーの外（♭VI）。ドラマチックな明るさ',3:'キーの外（♭III）。切ない明るさ',1:'キーの外（♭II）。ふっと浮く',6:'キーの外（♯IV）'};
+const ROLE_MIN={0:'家。暗く落ち着く場所',3:'明るい家（同じ音を使う長調の I）',5:'出かける。暗さが深まる',7:'緊張。i に帰りたい',
+ 8:'広がる。ドラマが始まる',10:'i の手前。盛り上げて i か III へ',2:'出かける準備。不安定',1:'キーの外（♭II）',4:'キーの外',6:'キーの外',9:'キーの外',11:'導音の上のコード。i へ強く戻る'};
+// キーの音だけで作ると、その場所のコードは長調(M)か短調(m)か
+const QMAJ={0:'M',2:'m',4:'m',5:'M',7:'M',9:'m'},QMIN={0:'m',3:'M',5:'m',7:'m',8:'M',10:'M'};
+const isMinorQ=q=>q==='m'||q==='m7';
+function fnOf(t,k){const iv=(t.root-k.root+12)%12;return (k.minor?FN_MIN:FN_MAJ)[iv]||'out';}
+function roleOf(t,k){const iv=(t.root-k.root+12)%12;let s=(k.minor?ROLE_MIN:ROLE_MAJ)[iv]||'キーの外';
+ const want=(k.minor?QMIN:QMAJ)[iv];
+ if(k.minor&&iv===7&&!isMinorQ(t.q))s='緊張。i に強く帰りたい（短調でよく使う長調の V）';
+ else if(want&&(want==='m')!==isMinorQ(t.q))s+='。本来とは長短が逆（ほかの調から色を借りている）';
+ return s;}
+const pcsOf=t=>t.ivs.map(iv=>(t.root+iv)%12);
+function changeText(p,c){
+ if(!p)return'';
+ const d=(c.root-p.root+12)%12;
+ let bass=`ベース ${NAMES[p.root]} → ${NAMES[c.root]}`;
+ if(d===5)bass+='（4度上がる＝いちばん自然に進む動き）';
+ else if(d===7)bass+='（4度下がる）';
+ else if([1,2,10,11].includes(d))bass+='（となりへ動く）';
+ const a=pcsOf(p),b=pcsOf(c);
+ const kept=b.filter(x=>a.includes(x)).map(x=>NAMES[x]),gone=a.filter(x=>!b.includes(x)).map(x=>NAMES[x]),come=b.filter(x=>!a.includes(x)).map(x=>NAMES[x]);
+ let notes=kept.length?`残る音 ${kept.join('・')}`:'共通の音なし（がらっと変わる）';
+ if(gone.length||come.length)notes+=`／${gone.join('・')||'—'} → ${come.join('・')||'—'}`;
+ return `${bass}<br>${notes}<br>役割 ${FN[p.fn].short} → ${FN[c.fn].short}`;}
+
+/* 繰り返し: 度数の並びで、2〜4個の同じ並びが何回出るか数える（重ならないように数える） */
+function findLoops(runs){
+ const seq=runs.map(r=>r.v),cands=[];
+ for(const n of[4,3,2]){const pos={};
+  for(let i=0;i+n<=seq.length;i++){const g=seq.slice(i,i+n);if(new Set(g).size<2)continue;
+   const k=g.join(',');(pos[k]=pos[k]||[]);const last=pos[k][pos[k].length-1];
+   if(last===undefined||i>=last+n)pos[k].push(i);}
+  for(const[k,ps]of Object.entries(pos))if(ps.length>=3)cands.push({ids:k.split(',').map(Number),pos:ps,n,score:ps.length*n});}
+ cands.sort((a,b)=>b.score-a.score||b.n-a.n);
+ const chosen=[];
+ const sameLoop=(a,b)=>{const s=b.ids.concat(b.ids).join(',');return a.ids.length<=b.ids.length&&(','+s+',').includes(','+a.ids.join(',')+',');};
+ for(const c of cands){if(chosen.some(x=>sameLoop(c,x)||sameLoop(x,c)))continue;chosen.push(c);if(chosen.length>=2)break;}
+ return chosen;}
+
+let song=null,objUrl=null,curIdx=-2,lastStrong='',raf=0;
+const PX=18; // コード帯: 1秒 = 18px
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  $('result').textContent='解析中…（1曲で数秒〜十数秒かかります）';
+ $('mineMain').classList.add('hidden');
  await new Promise(r=>setTimeout(r,30));  // 「解析中」を先に画面に出す
  try{
  ensureCtx();
@@ -244,7 +333,9 @@ $('file').onchange=async e=>{
  const mono=new Float32Array(len);
  for(let ch=0;ch<buf.numberOfChannels;ch++){const d=buf.getChannelData(ch);
   for(let i=0;i<len;i++)mono[i]+=d[i]/buf.numberOfChannels;}
- const N=8192,HOP=4096,SEG=0.5,segFrames=Math.max(1,Math.round(SEG*sr/HOP));
+ const N=8192,HOP=4096,segFrames=Math.max(1,Math.round(0.5*sr/HOP));
+ // 1区間の本当の長さ (44.1kHz なら 5×4096/44100 ≒ 0.464秒)。0.5秒として数えると曲の後ろで再生とずれる
+ const segSec=segFrames*HOP/sr,offset=N/2/sr;
  const fft=makeFFT(N),win=new Float64Array(N);
  for(let i=0;i<N;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
  // 周波数の目盛り (bin) ごとに、どの音名か・高い音か低い音かを先に決めておく
@@ -282,7 +373,7 @@ $('file').onchange=async e=>{
  for(let r=0;r<12;r++)for(const[q,ivs]of QUALITIES){
   const v=new Array(12).fill(0);ivs.forEach(iv=>v[(r+iv)%12]=1);
   const nrm=Math.hypot(...v);templates.push({name:NAMES[r]+q,root:r,q,ivs,v:v.map(x=>x/nrm)});}
- templates.forEach(t=>t.degree=degreeName(t,bestKey));
+ templates.forEach(t=>{t.degree=degreeName(t,bestKey);t.fn=fnOf(t,bestKey);t.role=roleOf(t,bestKey);});
  const best=chromas.map((c,i)=>{
   let bi=0,bs=-1;
   // 4音のコード (7th) は少しだけ点数を下げる: 3音目の倍音 (例: G の B の3倍音 = F#) を 7th と取り違えないため
@@ -291,39 +382,100 @@ $('file').onchange=async e=>{
   return bi;});
  // 1区間だけ違うコードが挟まったら前後に合わせる (両隣が同じときだけ)
  const sm=best.map((v,i)=>i>0&&i<best.length-1&&best[i-1]===best[i+1]?best[i-1]:v);
- const runs=[];
+ const raw=[];
  sm.forEach((v,i)=>{if(!loud[i])return;
-  if(runs.length&&runs[runs.length-1].v===v)runs[runs.length-1].end=i;
-  else runs.push({v,start:i,end:i});});
+  if(raw.length&&raw[raw.length-1].v===v&&raw[raw.length-1].end===i-1)raw[raw.length-1].end=i;
+  else raw.push({v,start:i,end:i});});
  const merged=[];
- runs.filter(r=>r.end-r.start>=1).forEach(r=>{
+ raw.filter(r=>r.end-r.start>=1).forEach(r=>{
   if(merged.length&&merged[merged.length-1].v===r.v)merged[merged.length-1].end=r.end;else merged.push({...r});});
- const counts={};
- merged.forEach(r=>{counts[r.v]=(counts[r.v]||0)+(r.end-r.start+1);});
- const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,6);
- analyzed=top.map(([v])=>templates[v]);
- flow=merged.slice(0,16).map(r=>({...templates[r.v],sec:r.start*SEG}));
- const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
- $('result').innerHTML=`<b>${file.name.replace(/[<>&]/g,'')}</b><br>キー推定：${bestKey.name}（一致度 ${bestKey.score.toFixed(2)}）<br>よく出る度数：${analyzed.map(t=>t.degree).join(' ・ ')}`;
- $('flowCap').style.display=$('topCap').style.display='block';
- $('mineSeq').innerHTML=flow.map((t,i)=>`<div data-f="${i}">${t.name}<small>${t.degree}</small><small style="color:#b9b2c9;font-weight:400">${mmss(t.sec)}</small></div>`).join('');
- $('mineSeq').querySelectorAll('[data-f]').forEach(d=>d.onclick=()=>showMine(flow,+d.dataset.f,true));
- $('mineTop').innerHTML=analyzed.map((t,i)=>`<div data-t="${i}">${t.name}<small>${t.degree}</small></div>`).join('');
- $('mineTop').querySelectorAll('[data-t]').forEach(d=>d.onclick=()=>showMine(analyzed,+d.dataset.t,true));
- showMine(flow,0);
+ if(!merged.length)throw new Error('コードを見つけられませんでした');
+ // 時間 (秒) に直す。次のコードまで続いているとみなす。ただし3秒以上の静かな所は空けておく
+ const t0=i=>offset+i*segSec;
+ const runs=merged.map((r,i)=>{const nx=merged[i+1];
+  let end=t0(r.end+1);if(nx&&t0(nx.start)-end<3)end=t0(nx.start);
+  return{...templates[r.v],v:r.v,t:t0(r.start),end};});
+ // 役割ごとの時間の割合
+ const share={ton:0,sub:0,dom:0,out:0};let total=0;
+ runs.forEach(r=>{share[r.fn]+=r.end-r.t;total+=r.end-r.t;});
+ song={runs,chromas,segSec,offset,key:bestKey,loops:findLoops(runs),dur:buf.duration};
+ if(objUrl)URL.revokeObjectURL(objUrl);
+ objUrl=URL.createObjectURL(file);$('player').src=objUrl;
+ $('result').innerHTML=`<b>${file.name.replace(/[<>&]/g,'')}</b><br>キー推定：${bestKey.name}（一致度 ${bestKey.score.toFixed(2)}）・コードの切り替わり ${runs.length}回<br>`+
+  Object.keys(FN).map(k=>`<span style="color:${FN[k].c}">${FN[k].short} ${Math.round(100*share[k]/(total||1))}%</span>`).join(' ・ ');
+ renderSong();
+ $('mineMain').classList.remove('hidden');
  }catch(err){$('result').textContent='解析できませんでした：'+(err&&err.message||err);}};
+
+function renderSong(){
+ const s=song,w=Math.ceil(s.dur*PX)+40;
+ let html='';
+ for(let sec=0;sec<s.dur;sec+=10)html+=`<div class="tick" style="left:${sec*PX}px">${mmss(sec)}</div>`;
+ html+=s.runs.map((r,i)=>`<div class="blk" data-r="${i}" style="left:${r.t*PX}px;width:${Math.max(2,(r.end-r.t)*PX-1)}px;background:${FN[r.fn].c}">${r.name}<small>${r.degree}</small></div>`).join('');
+ const lp=s.loops[0];
+ if(lp)lp.pos.forEach(p=>{const a=s.runs[p],b=s.runs[p+lp.n-1];html+=`<div class="lp" style="left:${a.t*PX}px;width:${(b.end-a.t)*PX-2}px"></div>`;});
+ html+='<div class="head" id="head"></div>';
+ $('tlIn').style.width=w+'px';$('tlIn').innerHTML=html;
+ $('tlIn').querySelectorAll('[data-r]').forEach(d=>d.onclick=()=>seekRun(+d.dataset.r,true));
+ $('fnLegend').innerHTML=Object.values(FN).map(f=>`<span><i style="background:${f.c}"></i>${f.label}</span>`).join('')+(lp?'<span><i style="background:#ffd166;height:6px"></i>骨格のくり返し</span>':'');
+ $('chroma').innerHTML=NAMES.map((n,i)=>`<div class="cb"><div class="bar" id="cb${i}"></div><div class="nm">${n}</div></div>`).join('');
+ $('loops').innerHTML=s.loops.length?s.loops.map((lp,j)=>{const rs=lp.ids.map(id=>s.runs.find(r=>r.v===id));
+  return `<div class="loop">${j===0?'いちばん多い':'2番目'}：<b>${rs.map(r=>r.name).join(' → ')}</b>　<span class="deg">${rs.map(r=>r.degree).join(' → ')}</span>　×${lp.pos.length}回<br>`+
+   `<span style="color:#b9b2c9">役割：${rs.map(r=>FN[r.fn].short).join(' → ')}</span><br>`+
+   `<button data-lp="${j}">▶ この並びだけ鳴らす</button><button data-lpgo="${j}">最初に出てくる所 (${mmss(s.runs[lp.pos[0]].t)}) から聴く</button></div>`;}).join('')
+  :'<div class="note">はっきり繰り返す並びは見つかりませんでした</div>';
+ $('loops').querySelectorAll('[data-lp]').forEach(b=>b.onclick=()=>playLoop(s.loops[+b.dataset.lp]));
+ $('loops').querySelectorAll('[data-lpgo]').forEach(b=>b.onclick=()=>{seekRun(s.loops[+b.dataset.lpgo].pos[0],false);$('player').play();});
+ curIdx=-2;lastStrong='';update(0);}
+
+function idxAt(t){const rs=song.runs;if(t<rs[0].t)return-1;
+ let lo=0,hi=rs.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(rs[m].t<=t)lo=m;else hi=m-1;}return lo;}
+function synth(r,dur){ensureCtx();const v=mineVoicing(r),now=ctx.currentTime;tone(v.bass,now,dur,.2,'sine');v.chord.forEach(m=>tone(m,now,dur,.06));}
+function seekRun(i,sound){const p=$('player');p.currentTime=song.runs[i].t+0.02;update(p.currentTime);if(sound&&p.paused)synth(song.runs[i],1.4);}
+function playLoop(lp){let k=0;const step=()=>{if(k>=lp.n*2)return;const r=song.runs[lp.pos[0]+(k%lp.n)];synth(r,1.0);showNow(lp.pos[0]+(k%lp.n));k++;setTimeout(step,1000);};step();}
+
+function showNow(i){
+ const rs=song.runs,r=rs[i];
+ $('tlIn').querySelectorAll('.blk.cur').forEach(el=>el.classList.remove('cur'));
+ if(!r){$('nowName').textContent='—';$('nowDeg').textContent='';$('nowRole').textContent=i<0?'（イントロ・まだコードがはっきりしない所）':'';
+  $('nowChange').innerHTML='';$('nowNext').textContent=rs[0]?`次 ${rs[0].name}（${rs[0].degree}）`:'';return;}
+ const el=$('tlIn').querySelector(`[data-r="${i}"]`);if(el)el.classList.add('cur');
+ $('nowName').textContent=r.name;$('nowName').style.color=FN[r.fn].c;
+ $('nowDeg').textContent=r.degree+'・'+FN[r.fn].short;
+ $('nowRole').textContent=r.role;
+ $('nowChange').innerHTML=changeText(rs[i-1],r);
+ const lp=song.loops[0];let where='';
+ if(lp){const p=lp.pos.find(p=>i>=p&&i<p+lp.n);if(p!==undefined)where=`　｜　骨格の ${i-p+1}/${lp.n} つ目`;}
+ $('nowNext').textContent=(rs[i+1]?`次 ${rs[i+1].name}（${rs[i+1].degree}）`:'これが最後のコード')+where;}
+
+function update(t){
+ if(!song)return;
+ const i=idxAt(t);
+ if(i!==curIdx){curIdx=i;showNow(i);
+  if(i>=0&&$('overlay').checked&&!$('player').paused)synth(song.runs[i],Math.min(1.6,song.runs[i].end-song.runs[i].t));}
+ // 再生位置の線。画面の外に出そうなら帯を送る
+ const x=t*PX,head=$('head');if(head)head.style.left=x+'px';
+ const tl=$('tl');if(x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth*0.7)tl.scrollLeft=Math.max(0,x-tl.clientWidth*0.3);
+ // いま鳴っている12音の強さ
+ const si=Math.min(song.chromas.length-1,Math.max(0,Math.floor((t-song.offset)/song.segSec)));
+ const c=song.chromas[si],mx=Math.max(...c)||1,r=song.runs[i];
+ const cp=r?pcsOf(r):[];
+ for(let k=0;k<12;k++){const b=$('cb'+k);b.style.height=(4+86*c[k]/mx)+'%';
+  b.style.background=r&&k===r.root?COLOR.bass:cp.includes(k)?COLOR.chord:'#4a4458';}
+ // 鍵盤: ベース＋コードの音、コードの外で強い音は上の方にメロディの色で
+ const strong=[];for(let k=0;k<12;k++)if(c[k]>=0.6*mx&&!cp.includes(k))strong.push(k);
+ const key=i+'|'+strong.join(',');
+ if(key!==lastStrong){lastStrong=key;const colorOf={};
+  if(r){const v=mineVoicing(r);colorOf[v.bass]=COLOR.bass;v.chord.forEach(m=>colorOf[m]=COLOR.chord);}
+  strong.forEach(k=>colorOf[72+k]=COLOR.mel);
+  $('minePiano').innerHTML=pianoHTML(colorOf);}}
+function loop(){update($('player').currentTime);raf=requestAnimationFrame(loop);}
+$('player').addEventListener('play',()=>{cancelAnimationFrame(raf);curIdx=-2;loop();});
+$('player').addEventListener('pause',()=>cancelAnimationFrame(raf));
+$('player').addEventListener('seeked',()=>update($('player').currentTime));
 function mineVoicing(t){
  let bass=36+t.root;while(bass<41)bass+=12;while(bass>52)bass-=12;
  const chord=t.ivs.map(iv=>{let m=60+((t.root+iv)%12);while(m<57)m+=12;return m;});
  return{bass,chord};}
-function showMine(list,i,sound){
- const t=list[i];if(!t)return;
- const v=mineVoicing(t),colorOf={};colorOf[v.bass]=COLOR.bass;v.chord.forEach(m=>colorOf[m]=COLOR.chord);
- $('minePiano').innerHTML=pianoHTML(colorOf);
- [...$('mineSeq').children].forEach((el,j)=>el.classList.toggle('cur',list===flow&&j===i));
- [...$('mineTop').children].forEach((el,j)=>el.classList.toggle('cur',list===analyzed&&j===i));
- if(sound){ensureCtx();const now=ctx.currentTime;tone(v.bass,now,1.6,.22,'sine');v.chord.forEach(m=>tone(m,now,1.6,.07));}}
 $('minePiano').innerHTML=pianoHTML({});
-$('minePlay').onclick=()=>{if(!flow.length)return;let i=0;
- const step=()=>{if(i>=flow.length)return;showMine(flow,i,true);i++;setTimeout(step,1000);};step();};
 </script></body></html>
