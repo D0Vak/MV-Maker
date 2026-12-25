@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="音楽アプリ">
+<title>音楽アプリ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,sans-serif;background:#17141f;color:#f5f1e8}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 2px}.sub{color:#b9b2c9;font-size:12px;margin-bottom:12px}
+.tabs{display:flex;gap:6px;margin:10px 0}
+button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#f5f1e8;border-radius:999px;padding:8px 14px;font-size:13px;cursor:pointer}
+button.on{background:#ffd166;color:#241d12;font-weight:800;border-color:transparent}
+button:disabled{opacity:.5}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;justify-content:center}
+.cap{font-size:11px;color:#b9b2c9;margin:12px 0 2px;text-align:center}
+.card{background:linear-gradient(160deg,#1c1a26,#2b2438 55%,#1a1d2b);border-radius:18px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.top{display:flex;justify-content:space-between;align-items:flex-end}
+.chordname{font-size:32px;font-weight:800;line-height:1;text-align:right}
+.role{font-size:11px;color:#ffd166;text-align:right;margin-top:2px}
+.seq{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.seq div{flex:1;min-width:64px;text-align:center;padding:7px 0;border-radius:10px;background:rgba(255,255,255,.07);font-weight:700;font-size:14px;color:#cfc9dd;cursor:pointer}
+.seq div small{display:block;font-size:11px;font-weight:700;color:#ffd166;opacity:.9}
+.seq div.cur{background:#ffd166;color:#241d12}
+.seq div.cur small{color:#241d12}
+.piano{position:relative;height:200px;margin:8px 0 4px;border-radius:0 0 12px 12px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.wk{position:absolute;top:0;height:200px;background:linear-gradient(#ffffff,#ece7db);border-right:1px solid #c9c2b2;border-radius:0 0 7px 7px;transition:background .3s}
+.bk{position:absolute;top:0;height:125px;background:linear-gradient(#3a3a42,#101014);border-radius:0 0 6px 6px;z-index:2;transition:background .3s}
+.lab{position:absolute;bottom:7px;width:100%;text-align:center;font-size:11px;color:#8a8272;font-weight:800}
+.bk .lab{bottom:5px;font-size:9px}
+.on .lab{color:#fff}
+.legend{display:flex;gap:8px;justify-content:center;font-size:12px;margin:9px 0 0;color:#ddd6ea;flex-wrap:wrap}
+.legend button{padding:6px 12px;font-size:12px}
+.legend button.off{opacity:.4;text-decoration:line-through}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
+.play{background:#ffd166;color:#241d12;font-weight:800;padding:10px 26px;border:none}
+.note{text-align:center;font-size:12.5px;color:#cfc9dd;min-height:20px;margin-top:8px;line-height:1.6}
+input[type=file]{display:block;margin:14px auto;color:#f5f1e8}
+.degbtn{font-size:15px;font-weight:700;padding:10px 16px}
+.hidden{display:none}
+</style></head><body><div class="wrap">
+<h1>音楽アプリ</h1><div class="sub">自分の曲を解析して、ピアノの上でコードを学ぶ</div>
+<div class="tabs">
+<button data-tab="mine" class="on">自分の曲</button>
+<button data-tab="learn">コードを学ぶ</button>
+<button data-tab="make">進行を作る</button>
+</div>
+
+<section id="tab-mine">
+<div class="card">
+<div class="note">音源ファイル（m4a / mp3 / wav）を選ぶと、キーとコード進行を解析します。<br>計算はこの端末の中で行われ、音源は送信されません。</div>
+<input type="file" id="file" accept="audio/*">
+<div class="note" id="result">まだ解析していません</div>
+<div class="cap" id="flowCap" style="display:none">流れ（時間の順。コード名の下が度数）</div>
+<div class="seq" id="mineSeq"></div>
+<div class="cap" id="topCap" style="display:none">よく出るコード（長く鳴っている順）</div>
+<div class="seq" id="mineTop"></div>
+<div class="piano" id="minePiano"></div>
+<div class="legend"><span><i style="background:#8b6fd8"></i>ベース</span><span><i style="background:#2ec4a6"></i>コード</span></div>
+<div class="row"><button class="play" id="minePlay">▶ 解析した流れを鳴らす</button></div>
+<div class="note">ミックス済みの音から推定した「骨格の近似」です。3音のうち2音が同じコード（例：C と Am）は混ざりやすいので、耳で確かめてください。</div>
+</div>
+</section>
+
+<section id="tab-learn" class="hidden">
+<div class="card">
+<div class="top"><div><b>進行の本体は度数の並び</b><div class="sub">キーを変えるとコード名は全部変わる。度数は同じ</div></div>
+<div><div class="chordname" id="cname"></div><div class="role" id="role"></div></div></div>
+<div class="cap">進行</div><div class="row" id="presets"></div>
+<div class="cap">キー</div><div class="row" id="keys"></div>
+<div class="cap">コードの色付け</div><div class="row" id="types"></div>
+<div class="seq" id="seq"></div>
+<div class="piano" id="piano"></div>
+<div class="legend" id="layers"></div>
+<div class="note" id="learnNote"></div>
+<div class="row"><button class="play" id="play">▶ 再生</button></div>
+</div>
+</section>
+
+<section id="tab-make" class="hidden">
+<div class="card">
+<div class="note">度数をタップして並べると、進行ができます。キーC基準で鳴ります。</div>
+<div class="row" id="degBtns"></div>
+<div class="seq" id="makeSeq"></div>
+<div class="piano" id="makePiano"></div>
+<div class="row">
+<button id="makePlay" class="play">▶ 鳴らす</button>
+<button id="makeUndo">1つ戻す</button>
+<button id="makeClear">消す</button>
+</div>
+</div>
+</section>
+</div>
+<script>
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SCALE=[0,2,4,5,7,9,11],DEG=['I','ii','iii','IV','V','vi','vii°'];
+const QUAL=['','m','m','','','m','dim'];
+const ROLE=['家・安定','出かける','家に近い','出かける・広がる','緊張・帰りたい','家に近い・少し暗い','緊張'];
+const KEYS={C:0,G:7,F:5,D:2,A:9};
+const COLOR={bass:'#8b6fd8',chord:'#2ec4a6',mel:'#ff7a59'};
+const $=id=>document.getElementById(id);
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===b));
+ ['mine','learn','make'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));});
+
+/* ピアノ: MIDI 41(F2)〜84(C6)。鳴っている鍵盤そのものを層の色で塗り、音名を鍵盤の下に出す */
+function pianoHTML(colorOf){
+ let html='',wi=0;const W=100/26;
+ for(let m=41;m<=84;m++){const pc=m%12;if(![1,3,6,8,10].includes(pc)){
+  const col=colorOf[m];
+  html+=`<div class="wk ${col?'on':''}" style="left:${wi*W}%;width:${W}%;${col?`background:${col}`:''}"><div class="lab">${col?NAMES[pc]:(pc===0?'C':'')}</div></div>`;wi++;}}
+ wi=0;
+ for(let m=41;m<=84;m++){const pc=m%12;if(![1,3,6,8,10].includes(pc))wi++;
+  else{const col=colorOf[m];
+   html+=`<div class="bk ${col?'on':''}" style="left:${wi*W-W*.32}%;width:${W*.64}%;${col?`background:${col}`:''}">${col?`<div class="lab">${NAMES[pc]}</div>`:''}</div>`;}}
+ return html;}
+
+/* 音: Web Audio で自前の音を作る (ライブラリ・音声ファイルなし) */
+let ctx;
+function tone(m,t,dur,vol,type){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type||'triangle';
+ o.frequency.value=440*Math.pow(2,(m-69)/12);g.gain.setValueAtTime(.0001,t);
+ g.gain.exponentialRampToValueAtTime(vol,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+dur+.05);}
+function ensureCtx(){ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();}
+
+/* ---- コードを学ぶ ---- */
+const PRESETS={
+ 'ルート ドドドレ':{degs:[0,0,0,1],note:'ルートがド・ド・ド・レ（I→I→I→ii）。最後に少しだけ動くシンプルな進行'},
+ 'Iだけ':{degs:[0,0,0,0],note:'コード1つでも、リズムとメロディで曲になります'},
+ 'I-V 2コード':{degs:[0,4,0,4],note:'行って帰るだけの最小の往復'},
+ 'I-vi':{degs:[0,5,0,5],note:'明るい家と、少し暗い家を行き来'},
+ 'I-V-vi-IV':{degs:[0,4,5,3],note:'定番の4コード'},
+ 'IV-V-iii-vi 王道':{degs:[3,4,2,5],note:'J-POPの王道'},
+ 'vi-IV-I-V':{degs:[5,3,0,4],note:'暗い所から始まる定番'},
+ 'ii-V-I-vi':{degs:[1,4,0,5],note:'ジャズ寄りの解決。暗いiiから始まって、Iに一番強く解ける'},
+ 'カノン':{degs:[0,4,5,2,3,0,3,4],note:'8小節の大きな流れ'}};
+// 色付け: スケールの音を「一つ飛ばし」に積む段の番号 (0=ルート, 2=3度, 4=5度, 6=7度, 8=9度)
+const TYPES={'三和音':[],'7thを足す':[6],'9thを足す':[8],'sus4':['sus']};
+const SEVENTH=['maj7','m7','m7','maj7','7','m7','m7♭5'];
+let preset='I-V-vi-IV',key='C',type='三和音',cur=0,beat=0;
+const muted={bass:false,chord:false,mel:false};
+function scaleNote(deg,base){const d=((deg%7)+7)%7;let m=base+((KEYS[key]+SCALE[d])%12);
+ while(m<base-3)m+=12;while(m>base+11)m-=12;return m;}
+function chordOf(deg){
+ const rootPc=(KEYS[key]+SCALE[deg])%12;
+ let bass=36+rootPc;while(bass<41)bass+=12;while(bass>52)bass-=12;
+ let steps=[0,2,4],suffix=QUAL[deg];const extra=TYPES[type];
+ if(extra.includes('sus')){steps=[0,3,4];suffix='sus4';}  // 3度を4度に置き換える (長短がなくなるので m は付けない)
+ else if(extra[0]===6){steps=[0,2,4,6];suffix=SEVENTH[deg];}
+ else if(extra[0]===8){steps=[0,2,4,8];suffix=QUAL[deg]+'add9';}
+ return{name:NAMES[rootPc]+suffix,deg,bass,
+  chord:steps.map(i=>scaleNote(deg+i,60)).sort((a,b)=>a-b),
+  mel:[4,3,2,3].map(i=>scaleNote(deg+i,72))};}
+function learnSeq(){return PRESETS[preset].degs.map(chordOf);}
+function layerColors(c,b){const colorOf={};
+ if(!muted.bass)colorOf[c.bass]=COLOR.bass;
+ if(!muted.chord)c.chord.forEach(m=>colorOf[m]=COLOR.chord);
+ if(!muted.mel&&b!=null)colorOf[c.mel[b]]=COLOR.mel;
+ return colorOf;}
+function renderLearn(){
+ const s=learnSeq(),c=s[cur];
+ $('cname').textContent=c.name;$('role').textContent=DEG[c.deg]+'・'+ROLE[c.deg];
+ $('presets').innerHTML=Object.keys(PRESETS).map(p=>`<button data-p="${p}" class="${p===preset?'on':''}">${p}</button>`).join('');
+ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{preset=b.dataset.p;cur=0;beat=0;renderLearn()});
+ $('keys').innerHTML=Object.keys(KEYS).map(k=>`<button data-k="${k}" class="${k===key?'on':''}">キー ${k}</button>`).join('');
+ document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{key=b.dataset.k;renderLearn()});
+ $('types').innerHTML=Object.keys(TYPES).map(t=>`<button data-t="${t}" class="${t===type?'on':''}">${t}</button>`).join('');
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{type=b.dataset.t;renderLearn()});
+ $('seq').innerHTML=s.map((x,i)=>`<div data-i="${i}" class="${i===cur?'cur':''}">${x.name}<small>${DEG[x.deg]}</small></div>`).join('');
+ $('seq').querySelectorAll('[data-i]').forEach(d=>d.onclick=()=>{cur=+d.dataset.i;beat=0;renderLearn()});
+ $('learnNote').textContent=PRESETS[preset].note;
+ // 層: 押すと消える (鍵盤からも音からも)
+ $('layers').innerHTML=[['bass','ベース'],['chord','コード'],['mel','メロディ']].map(([k,n])=>
+  `<button data-l="${k}" class="${muted[k]?'off':''}"><i style="background:${COLOR[k]}"></i>${n}</button>`).join('');
+ document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{muted[b.dataset.l]=!muted[b.dataset.l];renderLearn()});
+ $('piano').innerHTML=pianoHTML(layerColors(c,beat));}
+let timer;
+$('play').onclick=()=>{ensureCtx();clearInterval(timer);const s=learnSeq();let bar=0,b=0;
+ const step=()=>{if(bar>=s.length){clearInterval(timer);cur=0;beat=0;renderLearn();return;}
+  cur=bar;beat=b;renderLearn();const c=s[bar],t=ctx.currentTime;
+  if(b===0){if(!muted.bass)tone(c.bass,t,1.7,.22,'sine');if(!muted.chord)c.chord.forEach(m=>tone(m,t,1.7,.06));}
+  if(!muted.mel)tone(c.mel[b],t,.42,.14,'sine');b++;if(b>=4){b=0;bar++;}};
+ step();timer=setInterval(step,430);};
+renderLearn();
+
+/* ---- 進行を作る ---- */
+let made=[0,4,5,3],makeCur=0;
+function makeSeq(){const savedKey=key,savedType=type;key='C';type='三和音';
+ const s=made.map(chordOf);key=savedKey;type=savedType;return s;}
+function renderMake(){
+ $('degBtns').innerHTML=DEG.map((d,i)=>`<button class="degbtn" data-d="${i}">${d}</button>`).join('');
+ document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{made.push(+b.dataset.d);renderMake()});
+ const s=makeSeq();
+ $('makeSeq').innerHTML=s.length?s.map((x,i)=>`<div class="${i===makeCur?'cur':''}">${x.name}<small>${DEG[x.deg]}</small></div>`).join(''):'<div>度数をタップ</div>';
+ const c=s[Math.min(makeCur,s.length-1)];const colorOf={};
+ if(c){colorOf[c.bass]=COLOR.bass;c.chord.forEach(m=>colorOf[m]=COLOR.chord);}
+ $('makePiano').innerHTML=pianoHTML(colorOf);}
+$('makeClear').onclick=()=>{made=[];makeCur=0;renderMake()};
+$('makeUndo').onclick=()=>{made.pop();makeCur=0;renderMake()};
+$('makePlay').onclick=()=>{ensureCtx();const s=makeSeq();let i=0;
+ const step=()=>{if(i>=s.length){makeCur=0;renderMake();return;}
+  makeCur=i;renderMake();const c=s[i],t=ctx.currentTime;
+  tone(c.bass,t,1.6,.22,'sine');c.chord.forEach(m=>tone(m,t,1.6,.07));i++;
+  setTimeout(step,900);};step();};
+renderMake();
+
+/* ---- 自分の曲の解析 (この端末の中だけで計算する。chord_analyzer.py と同じ考え方) ----
+   1. 0.5秒ごとに、12の音名がどれだけ鳴っているか (クロマ) を数える。低い音は別に数えてベースにする
+   2. 曲全体の平均クロマをキーの形 (MAJ/MIN) と比べてキーを決める
+   3. 区間ごとに一番近いコードの形を選び、同じコードが続く所をまとめ、キーから見た度数を付ける */
+function makeFFT(N){ // 三角関数の表を先に作っておく (毎回計算すると遅い)
+ const cos=new Float64Array(N/2),sin=new Float64Array(N/2);
+ for(let k=0;k<N/2;k++){cos[k]=Math.cos(-2*Math.PI*k/N);sin[k]=Math.sin(-2*Math.PI*k/N);}
+ return(re,im)=>{
+  for(let i=1,j=0;i<N;i++){let bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+   if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+  for(let len=2;len<=N;len<<=1){const half=len>>1,stepT=N/len;
+   for(let i=0;i<N;i+=len)for(let k=0;k<half;k++){
+    const wr=cos[k*stepT],wi=sin[k*stepT],a=i+k,b=a+half;
+    const vr=re[b]*wr-im[b]*wi,vi=re[b]*wi+im[b]*wr;
+    re[b]=re[a]-vr;im[b]=im[a]-vi;re[a]+=vr;im[a]+=vi;}}};}
+const MAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+const MIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+const SEVENTH_PENALTY=0.95;
+const QUALITIES=[['',[0,4,7]],['m',[0,3,7]],['7',[0,4,7,10]],['m7',[0,3,7,10]],['maj7',[0,4,7,11]]];
+const ROMAN_MAJOR=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'];
+const ROMAN_MINOR=['I','♭II','II','III','♯III','IV','♯IV','V','VI','♯VI','VII','♯VII'];
+function degreeName(t,k){ // キーCで Am7 → vi7、キーAm で G → VII
+ let r=(k.minor?ROMAN_MINOR:ROMAN_MAJOR)[(t.root-k.root+12)%12];
+ if(t.q==='m'||t.q==='m7')r=r.toLowerCase();
+ return r+({'':'','m':'','7':'7','m7':'7','maj7':'maj7'})[t.q];}
+function corr(a,b){const ma=a.reduce((s,x)=>s+x,0)/12,mb=b.reduce((s,x)=>s+x,0)/12;
+ let num=0,da=0,db=0;for(let i=0;i<12;i++){num+=(a[i]-ma)*(b[i]-mb);da+=(a[i]-ma)**2;db+=(b[i]-mb)**2;}
+ return num/Math.sqrt(da*db);}
+let analyzed=[],flow=[];
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ $('result').textContent='解析中…（1曲で数秒〜十数秒かかります）';
+ await new Promise(r=>setTimeout(r,30));  // 「解析中」を先に画面に出す
+ try{
+ ensureCtx();
+ const buf=await ctx.decodeAudioData(await file.arrayBuffer());
+ const sr=buf.sampleRate,len=buf.length;
+ const mono=new Float32Array(len);
+ for(let ch=0;ch<buf.numberOfChannels;ch++){const d=buf.getChannelData(ch);
+  for(let i=0;i<len;i++)mono[i]+=d[i]/buf.numberOfChannels;}
+ const N=8192,HOP=4096,SEG=0.5,segFrames=Math.max(1,Math.round(SEG*sr/HOP));
+ const fft=makeFFT(N),win=new Float64Array(N);
+ for(let i=0;i<N;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
+ // 周波数の目盛り (bin) ごとに、どの音名か・高い音か低い音かを先に決めておく
+ const binPc=new Int8Array(N/2).fill(-1),binHi=new Uint8Array(N/2),binLo=new Uint8Array(N/2);
+ for(let bin=1;bin<N/2;bin++){const f=bin*sr/N;if(f<35||f>4000)continue;
+  binPc[bin]=((Math.round(69+12*Math.log2(f/440))%12)+12)%12;binHi[bin]=f>=50?1:0;binLo[bin]=f<250?1:0;}
+ const chromas=[],basses=[],energies=[];
+ let acc=new Array(12).fill(0),bacc=new Array(12).fill(0),eacc=0,cnt=0;
+ const re=new Float64Array(N),im=new Float64Array(N);
+ for(let start=0;start+N<len;start+=HOP){
+  for(let i=0;i<N;i++){re[i]=mono[start+i]*win[i];im[i]=0;}
+  fft(re,im);
+  for(let bin=1;bin<N/2;bin++){const pc=binPc[bin];if(pc<0)continue;
+   const mag=Math.hypot(re[bin],im[bin]),w=Math.pow(mag,1.5);
+   if(binHi[bin])acc[pc]+=w;if(binLo[bin])bacc[pc]+=w;eacc+=mag;}
+  cnt++;
+  if(cnt>=segFrames){
+   const norm=a=>{const s=a.reduce((x,y)=>x+y,0)||1;return a.map(v=>v/s);};
+   chromas.push(norm(acc));basses.push(norm(bacc));energies.push(eacc);
+   acc=new Array(12).fill(0);bacc=new Array(12).fill(0);eacc=0;cnt=0;}}
+ if(chromas.length<3)throw new Error('曲が短すぎます');
+ const sorted=[...energies].sort((a,b)=>a-b);
+ const thresh=sorted[Math.floor(sorted.length*0.4)];
+ const loud=energies.map(e=>e>thresh);  // 静かな所 (無音・フェード) は使わない
+ const avg=new Array(12).fill(0);let ln=0;
+ chromas.forEach((c,i)=>{if(loud[i]){ln++;c.forEach((v,j)=>avg[j]+=v);}});
+ avg.forEach((v,j)=>avg[j]=v/Math.max(1,ln));
+ let bestKey=null;
+ for(let r=0;r<12;r++){
+  const roll=p=>p.map((_,i)=>p[(i-r+12)%12]);
+  const cm=corr(avg,roll(MAJ)),cn=corr(avg,roll(MIN));
+  if(!bestKey||cm>bestKey.score)bestKey={score:cm,name:NAMES[r]+'メジャー',root:r,minor:false};
+  if(cn>bestKey.score)bestKey={score:cn,name:NAMES[r]+'マイナー',root:r,minor:true};}
+ const templates=[];
+ for(let r=0;r<12;r++)for(const[q,ivs]of QUALITIES){
+  const v=new Array(12).fill(0);ivs.forEach(iv=>v[(r+iv)%12]=1);
+  const nrm=Math.hypot(...v);templates.push({name:NAMES[r]+q,root:r,q,ivs,v:v.map(x=>x/nrm)});}
+ templates.forEach(t=>t.degree=degreeName(t,bestKey));
+ const best=chromas.map((c,i)=>{
+  let bi=0,bs=-1;
+  // 4音のコード (7th) は少しだけ点数を下げる: 3音目の倍音 (例: G の B の3倍音 = F#) を 7th と取り違えないため
+  templates.forEach((t,j)=>{const s=c.reduce((sum,v,k)=>sum+v*t.v[k],0)*(t.ivs.length>3?SEVENTH_PENALTY:1)+0.6*basses[i][t.root];
+   if(s>bs){bs=s;bi=j;}});
+  return bi;});
+ // 1区間だけ違うコードが挟まったら前後に合わせる (両隣が同じときだけ)
+ const sm=best.map((v,i)=>i>0&&i<best.length-1&&best[i-1]===best[i+1]?best[i-1]:v);
+ const runs=[];
+ sm.forEach((v,i)=>{if(!loud[i])return;
+  if(runs.length&&runs[runs.length-1].v===v)runs[runs.length-1].end=i;
+  else runs.push({v,start:i,end:i});});
+ const merged=[];
+ runs.filter(r=>r.end-r.start>=1).forEach(r=>{
+  if(merged.length&&merged[merged.length-1].v===r.v)merged[merged.length-1].end=r.end;else merged.push({...r});});
+ const counts={};
+ merged.forEach(r=>{counts[r.v]=(counts[r.v]||0)+(r.end-r.start+1);});
+ const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,6);
+ analyzed=top.map(([v])=>templates[v]);
+ flow=merged.slice(0,16).map(r=>({...templates[r.v],sec:r.start*SEG}));
+ const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+ $('result').innerHTML=`<b>${file.name.replace(/[<>&]/g,'')}</b><br>キー推定：${bestKey.name}（一致度 ${bestKey.score.toFixed(2)}）<br>よく出る度数：${analyzed.map(t=>t.degree).join(' ・ ')}`;
+ $('flowCap').style.display=$('topCap').style.display='block';
+ $('mineSeq').innerHTML=flow.map((t,i)=>`<div data-f="${i}">${t.name}<small>${t.degree}</small><small style="color:#b9b2c9;font-weight:400">${mmss(t.sec)}</small></div>`).join('');
+ $('mineSeq').querySelectorAll('[data-f]').forEach(d=>d.onclick=()=>showMine(flow,+d.dataset.f,true));
+ $('mineTop').innerHTML=analyzed.map((t,i)=>`<div data-t="${i}">${t.name}<small>${t.degree}</small></div>`).join('');
+ $('mineTop').querySelectorAll('[data-t]').forEach(d=>d.onclick=()=>showMine(analyzed,+d.dataset.t,true));
+ showMine(flow,0);
+ }catch(err){$('result').textContent='解析できませんでした：'+(err&&err.message||err);}};
+function mineVoicing(t){
+ let bass=36+t.root;while(bass<41)bass+=12;while(bass>52)bass-=12;
+ const chord=t.ivs.map(iv=>{let m=60+((t.root+iv)%12);while(m<57)m+=12;return m;});
+ return{bass,chord};}
+function showMine(list,i,sound){
+ const t=list[i];if(!t)return;
+ const v=mineVoicing(t),colorOf={};colorOf[v.bass]=COLOR.bass;v.chord.forEach(m=>colorOf[m]=COLOR.chord);
+ $('minePiano').innerHTML=pianoHTML(colorOf);
+ [...$('mineSeq').children].forEach((el,j)=>el.classList.toggle('cur',list===flow&&j===i));
+ [...$('mineTop').children].forEach((el,j)=>el.classList.toggle('cur',list===analyzed&&j===i));
+ if(sound){ensureCtx();const now=ctx.currentTime;tone(v.bass,now,1.6,.22,'sine');v.chord.forEach(m=>tone(m,now,1.6,.07));}}
+$('minePiano').innerHTML=pianoHTML({});
+$('minePlay').onclick=()=>{if(!flow.length)return;let i=0;
+ const step=()=>{if(i>=flow.length)return;showMine(flow,i,true);i++;setTimeout(step,1000);};step();};
+</script></body></html>
