@@ -279,6 +279,12 @@ function makeFFT(N){ // 三角関数の表を先に作っておく (毎回計算
 const MAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
 const MIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
 const SEVENTH_PENALTY=0.95;
+// 調整できる数字（URL に ?cp=0.3&bw=0.3&b5=0.15 のように付けると試せる）
+const Q=new URLSearchParams(location.search);
+const CHANGE_PENALTY=+(Q.get('cp')||0.3);  // コードを変える1回あたりの減点（大きいほど変わりにくい）
+const BASS_ROOT=+(Q.get('bw')||0.6);      // ベースがコードのルートのときの点
+const BASS_FIFTH=+(Q.get('b5')||0.45);
+const NO_CHORD=+(Q.get('nc')||0.35);       // どのコードもこの点に届かない拍は「コードなし」（ドラムだけの所など）     // ベースがコードの5度のときの点（ルートと5度を行き来するベースが多いため）
 const QUALITIES=[['',[0,4,7]],['m',[0,3,7]],['7',[0,4,7,10]],['m7',[0,3,7,10]],['maj7',[0,4,7,11]]];
 const ROMAN_MAJOR=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'];
 const ROMAN_MINOR=['I','♭II','II','III','♯III','IV','♯IV','V','VI','♯VI','VII','♯VII'];
@@ -325,40 +331,56 @@ function changeText(p,c){
  if(gone.length||come.length)notes+=`／${gone.join('・')||'—'} → ${come.join('・')||'—'}`;
  return `${bass}<br>${notes}<br>役割 ${FN[p.fn].short} → ${FN[c.fn].short}`;}
 
+/* 小節（または半小節）ごとのコードの並びを作る
+   - コードが変わる拍が、4拍のうちどの位置に多いかで小節の頭を決める
+   - 変わり目の7割以上が小節の頭なら1小節ごと、そうでなければ半小節（2拍）ごと
+   - その小節の中でいちばん長く鳴っているコードを、その小節のコードにする（コードなし・静かな所は -1） */
+function buildUnits(best,loud,segT,segEnd,NONE){
+ const nb=best.length,ok=i=>loud[i]&&best[i]!==NONE;
+ const ch=[];for(let i=1;i<nb;i++)if(ok(i)&&best[i]!==best[i-1])ch.push(i);
+ const phaseOf=step=>{let ph=0,bc=-1;for(let p=0;p<step;p++){const c=ch.filter(i=>i%step===p).length;if(c>bc){bc=c;ph=p;}}return{ph,share:ch.length?bc/ch.length:1};};
+ const bar=phaseOf(4);let step=4,ph=bar.ph;
+ if(bar.share<0.7){step=2;ph=phaseOf(2).ph;}
+ const units=[];
+ for(let b=ph;b<nb;b+=step){const cnt={};
+  for(let i=b;i<Math.min(nb,b+step);i++){const v=ok(i)?best[i]:-1;cnt[v]=(cnt[v]||0)+1;}
+  const v=+Object.entries(cnt).sort((a,c)=>c[1]-a[1])[0][0];
+  units.push({v,t:segT[b],end:b+step<nb?segT[b+step]:segEnd[nb-1]});}
+ return{units,step};}
+
 /* 曲の地図: 曲をブロックに分け、同じ並びのブロックに同じ文字を付ける
-   1. コードの並びを左から見て、「同じ2〜4個の並びが2回以上続く所」を1つのブロックにする（区切りは必ず並びの頭）
-   2. どの並びにも入らないコードが1〜2個なら、前のブロックの「つなぎ」にする
+   1. 小節ごとのコードの並びを左から見て、「同じ1〜8小節の並びが2回以上続く所」を1つのブロックにする（区切りは必ず並びの頭）
+   2. どの並びにも入らない小節が1〜2個なら、前のブロックの「つなぎ」にする
    3. 同じ並びが長く続くときは、音量が大きく変わる所（例: Aメロ→サビで音が厚くなる）で、並びの頭に合わせて分ける
    4. 同じ並びで、音量の段（ふつう／大きい）も同じブロックに同じ文字を付ける */
-function findSections(runs,chromas,energies,segSec,offset){
- const ids=runs.map(r=>r.v),N=ids.length;
- const segE=(t0,t1)=>{const a=Math.max(0,Math.floor((t0-offset)/segSec)),b=Math.min(energies.length,Math.ceil((t1-offset)/segSec));
-  let e=0;for(let i=a;i<b;i++)e+=energies[i];return e/Math.max(1,b-a);};
- // 位置 i から周期 p の並びが何回続くか（4個以上の並びなら1か所の違いまで許す）
+function findSections(units,energies,segT,segEnd){
+ let first=0;while(first<units.length&&units[first].v<0)first++;
+ const U=units.slice(first),ids=U.map(u=>u.v),N=ids.length;
+ if(!N)return[];
+ const segE=(t0,t1)=>{let e=0,c=0;for(let i=0;i<segT.length;i++)if(segT[i]>=t0-0.01&&segEnd[i]<=t1+0.01){e+=energies[i];c++;}return e/Math.max(1,c);};
  const reps=(i,p)=>{let k=1;
-  while(i+(k+1)*p<=N){let miss=0;for(let j=0;j<p;j++)if(ids[i+k*p+j]!==ids[i+j])miss++;
-   if(miss>(p>=4?1:0))break;k++;}
+  while(i+(k+1)*p<=N){let same=true;for(let j=0;j<p;j++)if(ids[i+k*p+j]!==ids[i+j]){same=false;break;}
+   if(!same)break;k++;}
   return k;};
  const blocks=[];let free=null;
  for(let i=0;i<N;){
   let best=null;
-  for(let p=2;p<=4;p++){if(new Set(ids.slice(i,i+p)).size<2)continue;const k=reps(i,p);
-   if(k>=2&&(!best||k*p>best.k*best.p))best={p,k};}
+  for(let p=1;p<=8;p++){const g=ids.slice(i,i+p);if(g.includes(-1)||(p>1&&new Set(g).size<2))continue;if(p===1)continue;
+   const k=reps(i,p);if(k>=2&&(!best||k*p>best.k*best.p))best={p,k};}
   if(best){if(free){blocks.push(free);free=null;}
    blocks.push({s:i,e:i+best.p*best.k,period:best.p});i+=best.p*best.k;}
   else{if(!free)free={s:i,e:i,period:0};free.e=++i;}}
  if(free)blocks.push(free);
- // 短いつなぎ（並びのない1〜2個）は前のブロックにくっつける
  const bl=[];
  for(const b of blocks){const last=bl[bl.length-1];
   if(!b.period&&b.e-b.s<=2&&last){last.tail=(last.tail||0)+(b.e-b.s);last.e=b.e;}else bl.push(b);}
- // 同じ並びが長いブロックは、音量の変わり目で分ける（分けた後もまだ長ければ、もう一度）
+ const tOf=i=>U[i].t,endOf=i=>U[i-1].end;
  const split=b=>{
   const loopEnd=b.e-(b.tail||0),nrep=b.period?(loopEnd-b.s)/b.period:0;
   if(!b.period||nrep<4)return[b];
   let bestK=0,bestR=1;
   for(let k=2;k<=nrep-2;k++){const cut=b.s+k*b.period;
-   const e1=segE(runs[b.s].t,runs[cut].t),e2=segE(runs[cut].t,runs[loopEnd-1].end);
+   const e1=segE(tOf(b.s),tOf(cut)),e2=segE(tOf(cut),endOf(loopEnd));
    const r=Math.max(e1,e2)/Math.max(1e-9,Math.min(e1,e2));if(r>bestR){bestR=r;bestK=k;}}
   if(bestR<=1.3)return[b];
   const cut=b.s+bestK*b.period;
@@ -370,13 +392,13 @@ function findSections(runs,chromas,energies,segSec,offset){
   b.loop=b.period?ids.slice(b.s,b.s+b.period):ids.slice(b.s,Math.min(b.e,b.s+8));
   b.times=b.period?Math.round((loopEnd-b.s)/b.period):0;
   b.tailIds=b.tail?ids.slice(loopEnd,b.e):[];
-  b.t=runs[b.s].t;b.end=runs[b.e-1].end;b.energy=segE(b.t,b.end);});
- const es=out.map(b=>b.energy).sort((a,b)=>a-b),med=es[Math.floor((es.length-1)/2)]||1;  // 下側の真ん中
+  b.t=tOf(b.s);b.end=endOf(b.e);b.energy=segE(b.t,b.end);
+  b.us=first+b.s;b.ue=first+b.e;b.loopEndU=first+loopEnd;});
+ const es=out.map(b=>b.energy).sort((a,b)=>a-b),med=es[Math.floor((es.length-1)/2)]||1;
  out.forEach(b=>{b.tier=b.energy>1.3*med?'hi':'mid';b.key=b.loop.join(',')+'|'+(b.period?b.tier:'free'+b.s);});
- // 続けて同じ並び・同じ段なら1つにまとめる
  const merged=[];
  for(const b of out){const last=merged[merged.length-1];
-  if(last&&last.key===b.key&&!last.tail){last.e=b.e;last.end=b.end;last.times+=b.times;last.tail=b.tail;last.tailIds=b.tailIds;last.ids=last.ids.concat(b.ids);}
+  if(last&&last.key===b.key&&!last.tail){last.e=b.e;last.ue=b.ue;last.loopEndU=b.loopEndU;last.end=b.end;last.times+=b.times;last.tail=b.tail;last.tailIds=b.tailIds;last.ids=last.ids.concat(b.ids);}
   else merged.push(b);}
  const letterOf={};let next=0;
  merged.forEach(s=>{if(!(s.key in letterOf))letterOf[s.key]=String.fromCharCode(65+next++);s.letter=letterOf[s.key];});
@@ -385,7 +407,7 @@ function findSections(runs,chromas,energies,segSec,offset){
  let loudL=null,loudE=-1;
  for(const[l,v]of Object.entries(byL)){const m=v.reduce((a,b)=>a+b,0)/v.length;if(m>loudE){loudE=m;loudL=l;}}
  merged.forEach(s=>s.loud=s.letter===loudL&&Object.keys(byL).length>1);
- if(runs[0].t>2)merged.unshift({intro:true,t:0,end:runs[0].t,s:-1,e:0,letter:'',loop:[],ids:[],tailIds:[]});
+ if(U[0].t>2)merged.unshift({intro:true,t:0,end:U[0].t,letter:'',loop:[],ids:[],tailIds:[]});
  return merged;}
 
 let song=null,objUrl=null,curIdx=-2,lastStrong='',raf=0;
@@ -403,29 +425,67 @@ $('file').onchange=async e=>{
  const mono=new Float32Array(len);
  for(let ch=0;ch<buf.numberOfChannels;ch++){const d=buf.getChannelData(ch);
   for(let i=0;i<len;i++)mono[i]+=d[i]/buf.numberOfChannels;}
- const N=8192,HOP=4096,segFrames=Math.max(1,Math.round(0.5*sr/HOP));
- // 1区間の本当の長さ (44.1kHz なら 5×4096/44100 ≒ 0.464秒)。0.5秒として数えると曲の後ろで再生とずれる
- const segSec=segFrames*HOP/sr,offset=N/2/sr;
+ // ---- 1. 拍を見つける ----
+ // 音の立ち上がりの強さ（スペクトルが前の瞬間より増えた分）を約0.012秒ごとに数える
+ const ON_N=1024,ON_HOP=512,onFft=makeFFT(ON_N),onWin=new Float64Array(ON_N);
+ for(let i=0;i<ON_N;i++)onWin[i]=0.5-0.5*Math.cos(2*Math.PI*i/(ON_N-1));
+ const onset=[];{let prev=null;const r2=new Float64Array(ON_N),i2=new Float64Array(ON_N);
+  for(let start=0;start+ON_N<len;start+=ON_HOP){
+   for(let i=0;i<ON_N;i++){r2[i]=mono[start+i]*onWin[i];i2[i]=0;}
+   onFft(r2,i2);const cur=new Float64Array(ON_N/2);let flux=0;
+   for(let b=1;b<ON_N/2;b++){cur[b]=Math.log1p(100*Math.hypot(r2[b],i2[b]));if(prev){const d=cur[b]-prev[b];if(d>0)flux+=d;}}
+   onset.push(flux);prev=cur;}}
+ const onT=i=>(i*ON_HOP+ON_N/2)/sr,fps=sr/ON_HOP;
+ {// 近くの平均を引いて、目立つ立ち上がりだけ残す
+  const w=Math.round(fps*0.5),cp=onset.slice();
+  for(let i=0;i<onset.length;i++){let s=0,c=0;for(let j=Math.max(0,i-w);j<=Math.min(onset.length-1,i+w);j++){s+=cp[j];c++;}onset[i]=Math.max(0,cp[i]-s/c);}}
+ // テンポ：立ち上がりの並びを少しずらして重ねたとき、いちばんよく重なる間隔（60〜200 BPM、120 BPM 前後を少し優先）
+ // 1拍の間隔だけでなく、その倍と半分の間隔でもよく重なるかを見る（3拍ぶんの間隔を1拍と取り違えないため）
+ // 立ち上がりの点を前後2コマぶんぼかしてから重ねる（1拍が 42.6 コマのように整数でないときも重なるように）
+ const sm=onset.map((_,i)=>{let s=0;for(let j=-2;j<=2;j++){const v=onset[i+j];if(v!==undefined)s+=v*(3-Math.abs(j));}return s;});
+ const AC=lag=>{lag=Math.round(lag);if(lag<1)return 0;let ac=0;for(let i=lag;i<sm.length;i++)ac+=sm[i]*sm[i-lag];return ac;};
+ let bestLag=0,bestAc=-1;
+ for(let lag=Math.round(fps*60/200);lag<=Math.round(fps*60/60);lag++){
+  let ac=AC(lag)+0.5*AC(lag*2)+0.5*AC(lag/2);
+  const bpm=60*fps/lag;ac*=Math.exp(-0.5*(Math.log2(bpm/120)/0.9)**2);
+  if(ac>bestAc){bestAc=ac;bestLag=lag;}}
+ // 拍の位置：「立ち上がりの上に乗る」と「間隔がテンポどおり」の両方を満たす並びを、端から順に点数を足して選ぶ（動的計画法）
+ let beats=[];
+ if(bestLag>0&&bestAc>0){const P=bestLag,n=onset.length,score=new Float64Array(n),from=new Int32Array(n).fill(-1);
+  const mx=Math.max(...onset)||1;
+  for(let t=0;t<n;t++){let best=0,bi=-1;
+   for(let p=t-2*P;p<=t-Math.round(P/2);p++){if(p<0)continue;const v=score[p]-100*(Math.log((t-p)/P))**2*0.01*mx;if(bi<0||v>best){best=v;bi=p;}}
+   score[t]=onset[t]+(bi>=0?Math.max(0,best):0);from[t]=bi>=0&&best>0?bi:-1;}
+  let t=0;for(let i=Math.max(0,n-2*P);i<n;i++)if(score[i]>score[t])t=i;
+  while(t>=0){beats.push(onT(t));t=from[t];}beats.reverse();}
+ const bpm=bestLag?60*fps/bestLag:0;
+ // 拍が取れない曲（リズムがはっきりしない曲）は 0.5 秒ごとに区切る
+ if(beats.length<8){beats=[];for(let t=0;t<len/sr;t+=0.5)beats.push(t);}
+ // 最初の拍より前、最後の拍より後ろも同じ間隔で埋める
+ {const d=beats.length>1?beats[1]-beats[0]:0.5;while(beats[0]-d>0)beats.unshift(beats[0]-d);
+  const d2=beats.length>1?beats[beats.length-1]-beats[beats.length-2]:0.5;while(beats[beats.length-1]+d2<len/sr)beats.push(beats[beats.length-1]+d2);}
+
+ // ---- 2. 12音の響きを細かく数えて、拍ごとにまとめる ----
+ const N=8192,HOP=2048;
  const fft=makeFFT(N),win=new Float64Array(N);
  for(let i=0;i<N;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
  // 周波数の目盛り (bin) ごとに、どの音名か・高い音か低い音かを先に決めておく
  const binPc=new Int8Array(N/2).fill(-1),binHi=new Uint8Array(N/2),binLo=new Uint8Array(N/2);
  for(let bin=1;bin<N/2;bin++){const f=bin*sr/N;if(f<35||f>4000)continue;
   binPc[bin]=((Math.round(69+12*Math.log2(f/440))%12)+12)%12;binHi[bin]=f>=50?1:0;binLo[bin]=f<250?1:0;}
- const chromas=[],basses=[],energies=[];
- let acc=new Array(12).fill(0),bacc=new Array(12).fill(0),eacc=0,cnt=0;
- const re=new Float64Array(N),im=new Float64Array(N);
+ const nb=beats.length,acc=beats.map(()=>new Array(12).fill(0)),bacc=beats.map(()=>new Array(12).fill(0)),eacc=new Array(nb).fill(0),cnt=new Array(nb).fill(0);
+ const re=new Float64Array(N),im=new Float64Array(N);let bk=0;
  for(let start=0;start+N<len;start+=HOP){
+  const tc=(start+N/2)/sr;while(bk+1<nb&&beats[bk+1]<=tc)bk++;
   for(let i=0;i<N;i++){re[i]=mono[start+i]*win[i];im[i]=0;}
   fft(re,im);
   for(let bin=1;bin<N/2;bin++){const pc=binPc[bin];if(pc<0)continue;
    const mag=Math.hypot(re[bin],im[bin]),w=Math.pow(mag,1.5);
-   if(binHi[bin])acc[pc]+=w;if(binLo[bin])bacc[pc]+=w;eacc+=mag;}
-  cnt++;
-  if(cnt>=segFrames){
-   const norm=a=>{const s=a.reduce((x,y)=>x+y,0)||1;return a.map(v=>v/s);};
-   chromas.push(norm(acc));basses.push(norm(bacc));energies.push(eacc);
-   acc=new Array(12).fill(0);bacc=new Array(12).fill(0);eacc=0;cnt=0;}}
+   if(binHi[bin])acc[bk][pc]+=w;if(binLo[bin])bacc[bk][pc]+=w;eacc[bk]+=mag;}
+  cnt[bk]++;}
+ const norm=a=>{const s=a.reduce((x,y)=>x+y,0)||1;return a.map(v=>v/s);};
+ const chromas=acc.map(norm),basses=bacc.map(norm),energies=eacc.map((e,i)=>e/Math.max(1,cnt[i]));
+ const segT=beats,segEnd=beats.map((b,i)=>i+1<nb?beats[i+1]:len/sr);
  if(chromas.length<3)throw new Error('曲が短すぎます');
  const sorted=[...energies].sort((a,b)=>a-b);
  // 無音に近い所だけ使わない（大きい方から1割の音量の 8% 未満）。前は下から4割を捨てていて、静かなAメロのコードが消えていた
@@ -445,34 +505,39 @@ $('file').onchange=async e=>{
   const v=new Array(12).fill(0);ivs.forEach(iv=>v[(r+iv)%12]=1);
   const nrm=Math.hypot(...v);templates.push({name:NAMES[r]+q,root:r,q,ivs,v:v.map(x=>x/nrm)});}
  templates.forEach(t=>{t.degree=degreeName(t,bestKey);t.fn=fnOf(t,bestKey);t.role=roleOf(t,bestKey);});
- const best=chromas.map((c,i)=>{
-  let bi=0,bs=-1;
-  // 4音のコード (7th) は少しだけ点数を下げる: 3音目の倍音 (例: G の B の3倍音 = F#) を 7th と取り違えないため
-  templates.forEach((t,j)=>{const s=c.reduce((sum,v,k)=>sum+v*t.v[k],0)*(t.ivs.length>3?SEVENTH_PENALTY:1)+0.6*basses[i][t.root];
-   if(s>bs){bs=s;bi=j;}});
-  return bi;});
- // 1区間だけ違うコードが挟まったら前後に合わせる (両隣が同じときだけ)
- const sm=best.map((v,i)=>i>0&&i<best.length-1&&best[i-1]===best[i+1]?best[i-1]:v);
+ // ---- 3. 拍ごとのコード：変えるたびに少し減点して、曲全体でいちばん点数の高い並びを選ぶ（ビタビ法） ----
+ // 4音のコード (7th) は少しだけ点数を下げる: 3音目の倍音 (例: G の B の3倍音 = F#) を 7th と取り違えないため
+ const emit=chromas.map((c,i)=>templates.map(t=>c.reduce((sum,v,k)=>sum+v*t.v[k],0)*(t.ivs.length>3?SEVENTH_PENALTY:1)+BASS_ROOT*basses[i][t.root]+BASS_FIFTH*basses[i][(t.root+7)%12]));
+ emit.forEach(e=>e.push(NO_CHORD));  // 最後の1つ = コードなし
+ const T=templates.length+1;let dp=emit[0].slice();const back=[];
+ for(let i=1;i<nb;i++){let bj=0;for(let j=1;j<T;j++)if(dp[j]>dp[bj])bj=j;
+  const nd=new Array(T),bp=new Int16Array(T);
+  for(let j=0;j<T;j++){const stay=dp[j],sw=dp[bj]-CHANGE_PENALTY;
+   if(stay>=sw){nd[j]=stay;bp[j]=j;}else{nd[j]=sw;bp[j]=bj;}
+   nd[j]+=loud[i]?emit[i][j]:0;}
+  dp=nd;back.push(bp);}
+ let last=0;for(let j=1;j<T;j++)if(dp[j]>dp[last])last=j;
+ const best=new Array(nb);best[nb-1]=last;for(let i=nb-2;i>=0;i--)best[i]=back[i][best[i+1]];
  const raw=[];
- sm.forEach((v,i)=>{if(!loud[i])return;
+ best.forEach((v,i)=>{if(!loud[i]||v===T-1)return;
   if(raw.length&&raw[raw.length-1].v===v&&raw[raw.length-1].end===i-1)raw[raw.length-1].end=i;
   else raw.push({v,start:i,end:i});});
  const merged=[];
- raw.filter(r=>r.end-r.start>=1).forEach(r=>{
+ raw.forEach(r=>{
   if(merged.length&&merged[merged.length-1].v===r.v)merged[merged.length-1].end=r.end;else merged.push({...r});});
  if(!merged.length)throw new Error('コードを見つけられませんでした');
- // 時間 (秒) に直す。次のコードまで続いているとみなす。ただし3秒以上の静かな所は空けておく
- const t0=i=>offset+i*segSec;
+ // 時間 (秒) に直す。拍の頭から、次のコードの頭まで続いているとみなす。ただし3秒以上の静かな所は空けておく
  const runs=merged.map((r,i)=>{const nx=merged[i+1];
-  let end=t0(r.end+1);if(nx&&t0(nx.start)-end<3)end=t0(nx.start);
-  return{...templates[r.v],v:r.v,t:t0(r.start),end};});
+  let end=segEnd[r.end];if(nx&&segT[nx.start]-end<3)end=segT[nx.start];
+  return{...templates[r.v],v:r.v,t:segT[r.start],end};});
  // 役割ごとの時間の割合
  const share={ton:0,sub:0,dom:0,out:0};let total=0;
  runs.forEach(r=>{share[r.fn]+=r.end-r.t;total+=r.end-r.t;});
- song={runs,chromas,segSec,offset,key:bestKey,dur:buf.duration,sections:findSections(runs,chromas,energies,segSec,offset)};
+ const {units,step}=buildUnits(best,loud,segT,segEnd,T-1);
+ song={runs,chromas,segT,bpm,key:bestKey,dur:buf.duration,templates,units,step,sections:findSections(units,energies,segT,segEnd)};
  if(objUrl)URL.revokeObjectURL(objUrl);
  objUrl=URL.createObjectURL(file);$('player').src=objUrl;
- $('result').innerHTML=`<b>${file.name.replace(/[<>&]/g,'')}</b><br>キー推定：${bestKey.name}（一致度 ${bestKey.score.toFixed(2)}）・コードの切り替わり ${runs.length}回<br>`+
+ $('result').innerHTML=`<b>${file.name.replace(/[<>&]/g,'')}</b><br>キー推定：${bestKey.name}（一致度 ${bestKey.score.toFixed(2)}）・テンポ 約${Math.round(bpm)} BPM・コードの切り替わり ${runs.length}回<br>`+
   Object.keys(FN).map(k=>`<span style="color:${FN[k].c}">${FN[k].short} ${Math.round(100*share[k]/(total||1))}%</span>`).join(' ・ ');
  renderSong();
  $('mineMain').classList.remove('hidden');
@@ -494,19 +559,24 @@ function renderSong(){
 
 const LCOL=['#ffd166','#6ec6ff','#f78fb3','#7bd88f','#c3a6ff','#ffad5a','#9ae6e0','#e6e6e6'];
 const lcol=l=>l?LCOL[(l.charCodeAt(0)-65)%LCOL.length]:'#4a4458';
+// 並びを、続く同じコードをまとめた「札」にする（Am Am F → Am(2) F）
+function chipsOf(ids){const out=[];ids.forEach((v,j)=>{const l=out[out.length-1];if(l&&l.v===v)l.n++;else out.push({v,n:1,from:j});});return out;}
 function renderMap(){
- const secs=song.sections,rs=song.runs;
+ const secs=song.sections,tp=song.templates,unitName=song.step===4?'小節':'拍2つ';
+ const nm=v=>v<0?{name:'—',degree:'',fn:'out'}:tp[v];
  $('form').innerHTML='<span style="background:none;color:#b9b2c9;font-size:12px;cursor:default">構成</span>'+
   secs.map((s,k)=>s.intro?`<span data-s="${k}" style="background:#4a4458;color:#ddd6ea;font-size:12px">イントロ</span>`:`<span data-s="${k}" style="background:${lcol(s.letter)}">${s.letter}</span>`).join('');
  $('map').innerHTML=secs.map((s,k)=>{
-  if(s.intro)return `<div class="sec" data-s="${k}"><div class="tm">${mmss(s.t)}</div><div class="lt" style="background:#4a4458;color:#ddd6ea;font-size:11px">前奏</div><div class="bd"><div class="sb">コードがはっきりしない所（イントロ・静かな所）</div></div></div>`;
-  const chords=s.loop.map((v,j)=>{const r=rs.find(x=>x.v===v);return `<b data-c="${j}">${r.name}<small>${r.degree}</small></b>`;}).join('<span class="ar">→</span>');
+  if(s.intro)return `<div class="sec" data-s="${k}"><div class="tm">${mmss(s.t)}</div><div class="lt" style="background:#4a4458;color:#ddd6ea;font-size:11px">前奏</div><div class="bd"><div class="sb">コードがはっきりしない所（イントロ・ドラムだけ・静かな所）</div></div></div>`;
+  s.chips=chipsOf(s.loop);
+  const chords=s.chips.map((c,j)=>{const r=nm(c.v);return `<b data-c="${j}">${r.name}<small>${r.degree}${c.n>1?' ×'+c.n:''}</small></b>`;}).join('<span class="ar">→</span>');
   const more=!s.period&&s.ids.length>s.loop.length?'<span class="ar">…</span>':'';
-  const tail=s.tailIds&&s.tailIds.length?`<span class="ar">　つなぎ ${s.tailIds.map(v=>rs.find(x=>x.v===v).name).join('→')}</span>`:'';
-  const rep=s.period?`<span class="ar">×${Number.isInteger(s.times)?s.times:s.times.toFixed(1)}回</span>`:'';
-  const roles=s.loop.map(v=>FN[rs.find(x=>x.v===v).fn].short).join('→');
+  const rep=s.period?`<span class="ar">×${s.times}回</span>`:'';
+  const tv=(s.tailIds||[]).filter(v=>v>=0);
+  const tail=tv.length?`<span class="ar">　つなぎ ${chipsOf(tv).map(c=>nm(c.v).name).join('→')}</span>`:'';
+  const roles=s.chips.filter(c=>c.v>=0).map(c=>FN[nm(c.v).fn].short).join('→');
   return `<div class="sec" data-s="${k}"><div class="tm">${mmss(s.t)}</div><div class="lt" style="background:${lcol(s.letter)}">${s.letter}</div><div class="bd"><div class="ch">${chords}${more}${rep}${tail}</div>`+
-   `<div class="sb">${mmss(s.end-s.t)}の長さ・役割 ${roles}${s.loud?'　<span class="star">★いちばん盛り上がる（サビ候補）</span>':''}${s.period?'':'・決まったくり返しはなし'}</div></div></div>`;}).join('');
+   `<div class="sb">${s.period?s.period+unitName+'の並び・':''}${mmss(s.end-s.t)}の長さ・役割 ${roles}${s.loud?'　<span class="star">★いちばん盛り上がる（サビ候補）</span>':''}${s.period?'':'・決まったくり返しはなし'}</div></div></div>`;}).join('');
  document.querySelectorAll('#map [data-s],#form [data-s]').forEach(el=>el.onclick=()=>{
   const s=secs[+el.dataset.s],p=$('player');p.currentTime=s.t+0.02;update(p.currentTime);p.play();});
  curSec=-2;}
@@ -517,10 +587,13 @@ function markMap(t,i){
  if(k!==curSec){curSec=k;
   document.querySelectorAll('#map .sec,#form [data-s]').forEach(el=>el.classList.toggle('cur',+el.dataset.s===k));}
  document.querySelectorAll('#map b.on').forEach(el=>el.classList.remove('on'));
- const s=secs[k];if(!s||s.intro||i<s.s||i>=s.e)return;
- const loopEnd=s.e-(s.tailIds?s.tailIds.length:0);if(s.period&&i>=loopEnd)return;
- const pos=s.period?(i-s.s)%s.period:i-s.s;
- const el=document.querySelector(`#map .sec[data-s="${k}"] b[data-c="${pos}"]`);if(el)el.classList.add('on');}
+ const s=secs[k];if(!s||s.intro||!s.chips)return;
+ // いまの小節が、並びの何番目か
+ let u=-1;for(let j=s.us;j<s.ue;j++)if(song.units[j].t<=t+0.01)u=j;
+ if(u<0||(s.period&&u>=s.loopEndU))return;
+ const off=s.period?(u-s.us)%s.period:u-s.us;
+ const ci=s.chips.findIndex(c=>off>=c.from&&off<c.from+c.n);
+ const el=document.querySelector(`#map .sec[data-s="${k}"] b[data-c="${ci}"]`);if(el)el.classList.add('on');}
 
 function idxAt(t){const rs=song.runs;if(t<rs[0].t)return-1;
  let lo=0,hi=rs.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(rs[m].t<=t)lo=m;else hi=m-1;}return lo;}
@@ -542,13 +615,14 @@ function showNow(i){
 function update(t){
  if(!song)return;
  const i=idxAt(t);
- if(i!==curIdx){curIdx=i;showNow(i);markMap(t,i);
+ markMap(t,i);
+ if(i!==curIdx){curIdx=i;showNow(i);
   if(i>=0&&$('overlay').checked&&!$('player').paused)synth(song.runs[i],Math.min(1.6,song.runs[i].end-song.runs[i].t));}
  // 再生位置の線。画面の外に出そうなら帯を送る
  const x=t*PX,head=$('head');if(head)head.style.left=x+'px';
  const tl=$('tl');if(x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth*0.7)tl.scrollLeft=Math.max(0,x-tl.clientWidth*0.3);
  // いま鳴っている12音の強さ
- const si=Math.min(song.chromas.length-1,Math.max(0,Math.floor((t-song.offset)/song.segSec)));
+ let si=0;{let lo=0,hi=song.segT.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(song.segT[m]<=t)lo=m;else hi=m-1;}si=lo;}
  const c=song.chromas[si],mx=Math.max(...c)||1,r=song.runs[i];
  const cp=r?pcsOf(r):[];
  for(let k=0;k<12;k++){const b=$('cb'+k);b.style.height=(4+86*c[k]/mx)+'%';
